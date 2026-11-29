@@ -117,7 +117,11 @@ ELIMINATED với lý do TIMEOUT.
 Khi chạy trong terminal, client hiển thị đếm ngược trên stderr. Đồng hồ
 bắt đầu khi nhận QUESTION, server quyết định thời điểm hết hạn. Khi chuyển
 đầu ra sang file hoặc chạy test qua pipe, các dòng giao thức và kết quả vẫn
-được giữ, countdown chỉ xuất hiện nếu stderr là terminal.
+được giữ, countdown chỉ xuất hiện nếu stderr là terminal. Người chơi có thể
+nhập tắt `A`, `B`, `C`, `D` (không phân biệt hoa thường) hoặc `SKIP` trong
+lượt `TURN` để client tự ghép `qid`; vẫn hỗ trợ lệnh đầy đủ `ANSWER|qid|A`
+và `SKIP|qid`. Thêm cờ `-r` (`./build/client -r -h 127.0.0.1 -p 5500`) nếu
+chỉ muốn xem nguyên dòng giao thức gốc.
 
 Log ghi nhận START, ANSWER, SKIP và các sự kiện QUESTION, ROLE,
 TURN_RESULT, ELIMINATED, GAME_OVER. Tên người chơi và qid giúp đối chiếu

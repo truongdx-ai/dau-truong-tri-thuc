@@ -88,9 +88,48 @@ static void test_roster_chunks_fit_wire_limit(void) {
     TEST_ASSERT_EQUAL_UINT(99, destination);
 }
 
+static int64_t completion_time;
+static int clock_calls;
+
+static int64_t completed_clock(void) {
+    ++clock_calls;
+    return completion_time;
+}
+
+static void test_idle_timeout_starts_after_command_processing(void) {
+    TEST_ASSERT_EQUAL_INT(0, session_login(&server.lobby, 0, "an", 0));
+    config.now_ms = completed_clock;
+    completion_time = 2000;
+    clock_calls = 0;
+    command("PING", "PONG\n");
+    TEST_ASSERT_EQUAL_INT64(2000, server.lobby.sessions[0].last_active);
+    TEST_ASSERT_FALSE(session_expired(&server.lobby.sessions[0], 2199, 200));
+    TEST_ASSERT_TRUE(session_expired(&server.lobby.sessions[0], 2200, 200));
+    TEST_ASSERT_EQUAL_INT(1, clock_calls);
+    command("UNKNOWN", "400|UNSUPPORTED_COMMAND\n");
+    TEST_ASSERT_EQUAL_INT64(2000, server.lobby.sessions[0].last_active);
+    TEST_ASSERT_EQUAL_INT(1, clock_calls);
+}
+
+static void test_failed_or_backward_completion_clock_keeps_receipt_time(void) {
+    TEST_ASSERT_EQUAL_INT(0, session_login(&server.lobby, 0, "an", 0));
+    config.now_ms = completed_clock;
+    completion_time = -1;
+    command("PING", "PONG\n");
+    TEST_ASSERT_EQUAL_INT64(123, server.lobby.sessions[0].last_active);
+    completion_time = 50;
+    command("PING", "PONG\n");
+    TEST_ASSERT_EQUAL_INT64(123, server.lobby.sessions[0].last_active);
+    command("LOGOUT", "200|OK\n");
+    TEST_ASSERT_EQUAL_STRING("", server.lobby.sessions[0].username);
+    TEST_ASSERT_EQUAL_INT64(0, server.lobby.sessions[0].last_active);
+}
+
 int main(void) {
     UNITY_BEGIN();
     RUN_TEST(test_validation_and_authorization);
     RUN_TEST(test_roster_chunks_fit_wire_limit);
+    RUN_TEST(test_idle_timeout_starts_after_command_processing);
+    RUN_TEST(test_failed_or_backward_completion_clock_keeps_receipt_time);
     return UNITY_END();
 }
