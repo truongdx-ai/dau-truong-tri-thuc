@@ -13,9 +13,15 @@ TEST_SUPPORT := $(filter-out %/main.c,$(sort $(SERVER_SOURCES) $(CLIENT_SOURCES)
 FORMAT_SOURCES := $(shell find include src tests -type f \( -name '*.c' -o -name '*.h' \))
 COVERAGE_MIN ?= 90
 
-.PHONY: all test coverage valgrind format format-check clean
+.PHONY: all test loadtest coverage valgrind format format-check clean
 
 all: $(BUILD_DIR)/server $(BUILD_DIR)/client
+
+loadtest: $(BUILD_DIR)/loadtest
+
+$(BUILD_DIR)/loadtest: tests/load/loadtest.c
+	@mkdir -p $(@D)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) -pthread $< -o $@
 
 $(BUILD_DIR)/server: $(SERVER_SOURCES:%.c=$(BUILD_DIR)/%.o)
 	$(CC) $(LDFLAGS) $^ $(LDLIBS) -lcrypto -o $@

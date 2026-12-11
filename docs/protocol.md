@@ -1,4 +1,4 @@
-# Giao thức Đấu trường tri thức v0.4
+# Giao thức Đấu trường tri thức v1.0
 
 Server và client trao đổi qua TCP. Mỗi thông điệp là một dòng kết thúc bằng
 LF (\n), có thể kèm CR trước LF khi nhập từ terminal. Giới hạn là 1024 byte

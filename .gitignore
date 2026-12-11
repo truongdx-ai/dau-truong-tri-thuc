@@ -57,6 +57,7 @@ dkms.conf
 # Local build, coverage and runtime data
 /build/
 /coverage/
+*.gcov
 /data/users.db
 /data/users.db.lock
 /data/users.db.tmp.*

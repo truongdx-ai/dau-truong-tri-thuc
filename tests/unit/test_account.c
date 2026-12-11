@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 static char directory[] = "/tmp/dttt-account-XXXXXX";
@@ -61,9 +62,31 @@ static void test_invalid_and_storage_failure(void) {
     TEST_ASSERT_EQUAL(ACCOUNT_ERROR, account_register(database, "an", "123"));
 }
 
+static void test_rejects_oversized_database_path(void) {
+    char path[4200];
+    memset(path, 'p', sizeof(path) - 1);
+    path[0] = '/';
+    path[sizeof(path) - 1] = '\0';
+    TEST_ASSERT_EQUAL(ACCOUNT_ERROR, account_register(path, "an", "123"));
+}
+
+static void test_reports_error_when_temporary_file_cannot_be_created(void) {
+    char lock[sizeof(database) + 5];
+    snprintf(lock, sizeof(lock), "%s.lock", database);
+    FILE *file = fopen(lock, "w");
+    TEST_ASSERT_NOT_NULL(file);
+    fclose(file);
+    TEST_ASSERT_EQUAL_INT(0, chmod(directory, 0500));
+    AccountResult result = account_register(database, "an", "123");
+    TEST_ASSERT_EQUAL_INT(0, chmod(directory, 0700));
+    TEST_ASSERT_EQUAL(ACCOUNT_ERROR, result);
+}
+
 int main(void) {
     UNITY_BEGIN();
     RUN_TEST(test_registration_persists_unique_salted_hashes);
     RUN_TEST(test_invalid_and_storage_failure);
+    RUN_TEST(test_rejects_oversized_database_path);
+    RUN_TEST(test_reports_error_when_temporary_file_cannot_be_created);
     return UNITY_END();
 }

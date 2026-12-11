@@ -132,6 +132,31 @@ Tag `v0.9.0` đánh dấu mốc chức năng Tuần 4 sau khi CI đạt. Phần 
 thử chịu tải và báo cáo L1–L5 thuộc Tuần 5. Nhóm cần chạy demo với người
 ngoài nhóm theo kế hoạch và review trước khi merge vào main.
 
+## Kiểm thử chịu tải Tuần 5
+
+`make loadtest` build công cụ `build/loadtest` viết bằng C11 với pthread.
+Mỗi luồng mô phỏng một client: kết nối, REGISTER, LOGIN, đồng bộ qua
+barrier rồi gửi PING liên tiếp và đo độ trễ từng phản hồi bằng đồng hồ
+monotonic. Throughput tính riêng trên pha PING vì pha đăng nhập bị chi
+phối bởi PBKDF2.
+
+```bash
+make all loadtest
+./build/server -p 5600 -d data &
+./build/loadtest -p 5600 -c 100 -n 1000
+```
+
+Tham số gồm `-h` host, `-p` port, `-c` số client đồng thời và `-n` số
+request mỗi client. Công cụ thoát mã 0 khi không có lỗi kết nối hay sai
+lệch giao thức. Kết quả đo chi tiết với 100 client đồng thời nằm trong
+`docs/load-test-report.md`: không lỗi, p99 dưới 1 ms trên loopback và
+bền qua kịch bản ngâm tải 100.000 request.
+
+Bộ unit test Tuần 5 bổ sung các nhánh lỗi của log, account, question và
+client_net như stream không ghi được, đường dẫn cơ sở dữ liệu quá dài,
+thư mục không tạo được file tạm, lựa chọn câu hỏi quá dài và kết nối bị
+từ chối. Coverage toàn dự án đạt 94% dòng, trên ngưỡng 90% mà CI yêu cầu.
+
 ## Hook kiểm tra khoảng cách commit
 
 Chạy một lần trong mỗi bản sao repo:
