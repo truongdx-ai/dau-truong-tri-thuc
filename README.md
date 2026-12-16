@@ -180,6 +180,35 @@ nay đẩy dữ liệu xuống socket khi bộ đệm sắp đầy và bật `TC
 Ngân hàng câu hỏi `data/questions.txt` có 60 câu về mạng máy tính, lập
 trình C, toán, khoa học, địa lý và văn hoá, đáp án đúng phân bố đều A–D.
 
+## Chơi bằng giao diện web
+
+Ngoài client dòng lệnh, có thể chơi trên trình duyệt:
+
+```bash
+make web            # bật server game (cổng 5500) và cổng web (cổng 8080)
+```
+
+Mở `http://localhost:8080`, chọn **Tạo tài khoản** hoặc **Đăng nhập**, bấm
+**Vào phòng**, rồi chủ phòng bấm **Bắt đầu ván**. Mỗi tab trình duyệt là một
+người chơi, nên có thể mở 2–3 tab để thử trên một máy. Trả lời bằng cách
+bấm vào bảng đáp án hoặc phím A–D (1–4); người chơi chính bỏ qua câu bằng
+nút **Bỏ qua** hoặc phím S. `Ctrl+C` trong terminal dừng cả server và
+cổng web. Nếu server đã chạy sẵn ở cổng 5500 thì chạy riêng cổng web:
+`python3 web/gateway.py`.
+
+Trình duyệt không mở được kết nối TCP thô, nên `web/gateway.py` (chỉ dùng
+thư viện chuẩn Python 3.8+) phục vụ trang trong `web/static/` và nối mỗi
+WebSocket với một kết nối TCP tới server C. Mỗi tin nhắn WebSocket là đúng
+một dòng giao thức trong `docs/protocol.md`; cổng không đổi nội dung, nên
+server C vẫn kiểm tra mọi luật chơi. Cổng web chỉ nhận WebSocket từ chính
+trang của nó và mặc định chỉ lắng nghe trên 127.0.0.1. Để bạn bè cùng mạng
+LAN vào chơi: `LISTEN=0.0.0.0 make web`, rồi mở `http://<IP-máy-bạn>:8080`.
+Mục **Nhật ký giao thức** ở cuối trang hiện các dòng đã gửi và nhận.
+
+`tests/integration/test_web_gateway.py` (chạy trong `make test`) kiểm tra
+trang tĩnh, chặn đường dẫn lạ và Origin lạ, chuyển tiếp REGISTER, LOGIN,
+JOIN, START qua WebSocket và báo lỗi khi server game chưa bật.
+
 ## Chạy dự án trong VS Code
 
 Dự án build bằng GCC trên Linux, nên trên Windows cần mở thư mục qua WSL:
@@ -193,9 +222,9 @@ Dự án build bằng GCC trên Linux, nên trên Windows cần mở thư mục 
 4. `Ctrl+Shift+B` chạy task **build**. `Terminal → Run Task` có các task
    **test**, **coverage**, **valgrind**, **run server**, **run client** và
    **load test suite (L1-L5)**.
-5. Chạy task **run server**, sau đó chạy **run client** hai hoặc ba lần để
-   mở nhiều client, mỗi client một tab terminal. Đăng ký, đăng nhập, JOIN
-   và START như phần demo ở trên.
+5. Chạy task **play on web** rồi mở `http://localhost:8080`, mỗi tab
+   trình duyệt là một người chơi. Hoặc chạy task **run server**, sau đó
+   **run client** hai hoặc ba lần, mỗi client một tab terminal.
 6. `F5` với cấu hình **Debug server** hoặc **Debug client** để đặt
    breakpoint bằng gdb.
 

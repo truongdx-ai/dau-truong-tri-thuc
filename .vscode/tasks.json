@@ -36,6 +36,14 @@
             "problemMatcher": []
         },
         {
+            "label": "play on web",
+            "type": "shell",
+            "command": "make web",
+            "isBackground": true,
+            "problemMatcher": [],
+            "presentation": { "panel": "dedicated", "group": "game" }
+        },
+        {
             "label": "run server",
             "type": "shell",
             "command": "./build/server -p 5500 -d data",
@@ -48,6 +56,7 @@
             "label": "run client",
             "type": "shell",
             "command": "./build/client -h 127.0.0.1 -p 5500",
+            "runOptions": { "instanceLimit": 5 },
             "problemMatcher": [],
             "presentation": { "panel": "new", "focus": true, "group": "game" }
         },

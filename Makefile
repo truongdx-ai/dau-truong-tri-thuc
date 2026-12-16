@@ -13,7 +13,7 @@ TEST_SUPPORT := $(filter-out %/main.c,$(sort $(SERVER_SOURCES) $(CLIENT_SOURCES)
 FORMAT_SOURCES := $(shell find include src tests -type f \( -name '*.c' -o -name '*.h' \))
 COVERAGE_MIN ?= 90
 
-.PHONY: all test loadtest loadtest-suite coverage valgrind format format-check clean
+.PHONY: all test loadtest loadtest-suite web coverage valgrind format format-check clean
 
 all: $(BUILD_DIR)/server $(BUILD_DIR)/client
 
@@ -21,6 +21,9 @@ loadtest: $(BUILD_DIR)/loadtest
 
 loadtest-suite: all loadtest
 	sh tests/load/run_suite.sh $(BUILD_DIR)
+
+web: all
+	sh web/play.sh $(BUILD_DIR)
 
 LOAD_SOURCES := $(wildcard tests/load/*.c)
 
@@ -50,6 +53,7 @@ test: all $(TEST_BINS) $(BUILD_DIR)/loadtest
 	python3 tests/integration/test_client_display.py $(BUILD_DIR)
 	python3 tests/integration/test_capacity.py $(BUILD_DIR)
 	python3 tests/integration/test_week3.py $(BUILD_DIR)
+	python3 tests/integration/test_web_gateway.py $(BUILD_DIR)
 	sh tests/load/run_suite.sh --quick $(BUILD_DIR)
 
 coverage:
