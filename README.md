@@ -13,6 +13,7 @@ sudo apt install -y git build-essential gcovr valgrind clang-format libssl-dev p
 make all
 make test
 make coverage
+make load-test
 make valgrind
 make format-check
 ```
@@ -132,9 +133,24 @@ tính điểm dư cho 100 người và việc đăng nhập lại vào khe kết
 Phiên đăng nhập lại không nhận kết quả của phiên cũ. Kịch bản TCP kiểm
 tra điểm cuối cùng và bảng điểm của các client.
 
-Tag `v0.9.0` đánh dấu mốc chức năng Tuần 4 sau khi CI đạt. Phần kiểm
-thử chịu tải và báo cáo L1–L5 thuộc Tuần 5. Nhóm cần chạy demo với người
+Tag `v0.9.0` đánh dấu mốc chức năng Tuần 4 sau khi CI đạt. Nhóm cần chạy demo với người
 ngoài nhóm theo kế hoạch và review trước khi merge vào main.
+
+## Kiểm thử chịu tải (Load Test L1–L5)
+
+Chạy bộ kiểm thử chịu tải tự động và sinh báo cáo tại `docs/load-test-report.md`:
+
+```bash
+make load-test
+```
+
+Kịch bản trong `tests/load/load_test.py` gồm 5 mức kiểm thử (L1–L5):
+
+- **L1**: Đo thông lượng (`req/s`) và độ trễ (`avg`, `p50`, `p95`, `p99`, `max`) với `10`, `50`, `100` client gửi `PING` đồng thời.
+- **L2**: Mở đồng thời `100` kết nối hợp lệ + `20` kết nối vượt ngưỡng, xác minh từ chối sạch và tái sử dụng khe kết nối.
+- **L3**: Kiểm thử đồng thời `REGISTER` + `LOGIN` dùng PBKDF2-HMAC-SHA256 thật (600.000 vòng).
+- **L4**: `100` người chơi đồng loạt `JOIN` kích hoạt phát sóng `PLAYERS` phân mảnh.
+- **L5**: `100` người chơi cùng `START`, nhận `QUESTION` + `SCOREBOARD` ban đầu (100 dòng mỗi client) và đồng loạt gửi `ANSWER` vòng loại, xác minh đúng `1 MAIN` và `99 SUB`.
 
 ## Hook kiểm tra khoảng cách commit
 

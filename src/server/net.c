@@ -13,7 +13,7 @@
 #include <time.h>
 #include <unistd.h>
 
-#define OUTPUT_CAPACITY 16384
+#define OUTPUT_CAPACITY 131072
 
 typedef struct {
     Linebuf input;
