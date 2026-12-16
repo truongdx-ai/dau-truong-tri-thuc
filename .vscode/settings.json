@@ -1,0 +1,7 @@
+{
+    "files.eol": "\n",
+    "editor.formatOnSave": true,
+    "C_Cpp.formatting": "clangFormat",
+    "C_Cpp.clang_format_style": "file",
+    "files.associations": { "*.h": "c" }
+}

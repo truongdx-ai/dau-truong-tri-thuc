@@ -71,6 +71,9 @@ static void test_rejects_oversized_database_path(void) {
 }
 
 static void test_reports_error_when_temporary_file_cannot_be_created(void) {
+    if (geteuid() == 0) {
+        TEST_IGNORE_MESSAGE("root bypasses directory permissions");
+    }
     char lock[sizeof(database) + 5];
     snprintf(lock, sizeof(lock), "%s.lock", database);
     FILE *file = fopen(lock, "w");

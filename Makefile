@@ -13,15 +13,20 @@ TEST_SUPPORT := $(filter-out %/main.c,$(sort $(SERVER_SOURCES) $(CLIENT_SOURCES)
 FORMAT_SOURCES := $(shell find include src tests -type f \( -name '*.c' -o -name '*.h' \))
 COVERAGE_MIN ?= 90
 
-.PHONY: all test loadtest coverage valgrind format format-check clean
+.PHONY: all test loadtest loadtest-suite coverage valgrind format format-check clean
 
 all: $(BUILD_DIR)/server $(BUILD_DIR)/client
 
 loadtest: $(BUILD_DIR)/loadtest
 
-$(BUILD_DIR)/loadtest: tests/load/loadtest.c
+loadtest-suite: all loadtest
+	sh tests/load/run_suite.sh $(BUILD_DIR)
+
+LOAD_SOURCES := $(wildcard tests/load/*.c)
+
+$(BUILD_DIR)/loadtest: $(LOAD_SOURCES) $(wildcard tests/load/*.h)
 	@mkdir -p $(@D)
-	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) -pthread $< -o $@
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) -pthread $(LOAD_SOURCES) -o $@
 
 $(BUILD_DIR)/server: $(SERVER_SOURCES:%.c=$(BUILD_DIR)/%.o)
 	$(CC) $(LDFLAGS) $^ $(LDLIBS) -lcrypto -o $@
@@ -38,13 +43,14 @@ $(BUILD_DIR)/tests/%.o: CPPFLAGS += -I$(UNITY_DIR)
 $(TEST_BINS): %: %.o $(TEST_SUPPORT:%.c=$(BUILD_DIR)/%.o) $(BUILD_DIR)/$(UNITY_DIR)/unity.o
 	$(CC) $(LDFLAGS) $^ $(LDLIBS) -lcrypto -o $@
 
-test: all $(TEST_BINS)
+test: all $(TEST_BINS) $(BUILD_DIR)/loadtest
 	@set -e; for test in $(TEST_BINS); do "$$test"; done
 	python3 tests/integration/test_week2.py $(BUILD_DIR)
 	python3 tests/integration/test_client_input.py $(BUILD_DIR)
 	python3 tests/integration/test_client_display.py $(BUILD_DIR)
 	python3 tests/integration/test_capacity.py $(BUILD_DIR)
 	python3 tests/integration/test_week3.py $(BUILD_DIR)
+	sh tests/load/run_suite.sh --quick $(BUILD_DIR)
 
 coverage:
 	@if test -d build/coverage; then find build/coverage -type f -name '*.gcda' -delete; fi

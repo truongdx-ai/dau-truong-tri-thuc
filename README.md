@@ -134,28 +134,70 @@ ngoài nhóm theo kế hoạch và review trước khi merge vào main.
 
 ## Kiểm thử chịu tải Tuần 5
 
-`make loadtest` build công cụ `build/loadtest` viết bằng C11 với pthread.
-Mỗi luồng mô phỏng một client: kết nối, REGISTER, LOGIN, đồng bộ qua
-barrier rồi gửi PING liên tiếp và đo độ trễ từng phản hồi bằng đồng hồ
-monotonic. Throughput tính riêng trên pha PING vì pha đăng nhập bị chi
-phối bởi PBKDF2.
+`make loadtest` build công cụ `build/loadtest` viết bằng C11 với pthread
+từ các tệp trong `tests/load/`. Mỗi luồng mô phỏng một client, đo thời gian
+bằng đồng hồ monotonic. Cờ `-m` chọn kịch bản:
+
+| Chế độ | Kịch bản | Kiểm tra |
+| --- | --- | --- |
+| `ping` | L1a – thông lượng | Đăng nhập rồi gửi PING liên tiếp, đo độ trễ p50/p95/p99 |
+| `join` | L1b – đồng thời | Các client cùng REGISTER, LOGIN rồi cùng JOIN |
+| `overflow` | L2 – quá tải | Mở hơn 100 kết nối, 100 được phục vụ, phần vượt bị đóng |
+| `game` | L3 – ván đầy đủ | 100 người chơi trọn một ván, đo broadcast QUESTION |
+| `churn` | L4 – kết nối liên tục | Kết nối và ngắt N lần, theo dõi số fd và RAM của server |
+| `bad` | L5 – dữ liệu xấu | Dòng quá dài, lệnh rác, byte NUL, gửi từng byte, đóng giữa chừng |
 
 ```bash
 make all loadtest
 ./build/server -p 5600 -d data &
-./build/loadtest -p 5600 -c 100 -n 1000
+./build/loadtest -m ping -p 5600 -c 100 -n 1000
+./build/loadtest -m churn -p 5600 -n 5000 -P $!
 ```
 
-Tham số gồm `-h` host, `-p` port, `-c` số client đồng thời và `-n` số
-request mỗi client. Công cụ thoát mã 0 khi không có lỗi kết nối hay sai
-lệch giao thức. Kết quả đo chi tiết với 100 client đồng thời nằm trong
-`docs/load-test-report.md`: không lỗi, p99 dưới 1 ms trên loopback và
-bền qua kịch bản ngâm tải 100.000 request.
+Tham số chung: `-h` host, `-p` port, `-c` số client, `-n` số request
+hoặc số vòng, `-P` PID của server để đọc số fd và VmRSS trong `/proc`,
+`-u` tiền tố tên tài khoản. Chế độ `game` nhận thêm `-q` tệp câu hỏi để
+biết đáp án đúng, `-r` tỉ lệ trả lời đúng (mặc định 70%) và `-t` thời
+gian chờ tối đa. Công cụ in `status=PASS` và thoát mã 0 khi đạt.
+
+`make loadtest-suite` chạy toàn bộ L1–L5 với server riêng và thư mục dữ
+liệu tạm, mất khoảng 5 phút vì ván L3 có các lượt 30 giây thật. `make test`
+chạy bản rút gọn (`tests/load/run_suite.sh --quick`) gồm L2, L4 và L5.
+Số liệu đo và phân tích nằm trong `docs/load-test-report.md`.
 
 Bộ unit test Tuần 5 bổ sung các nhánh lỗi của log, account, question và
 client_net như stream không ghi được, đường dẫn cơ sở dữ liệu quá dài,
 thư mục không tạo được file tạm, lựa chọn câu hỏi quá dài và kết nối bị
-từ chối. Coverage toàn dự án đạt 94% dòng, trên ngưỡng 90% mà CI yêu cầu.
+từ chối. Test quyền thư mục tự bỏ qua khi chạy bằng root vì root không bị
+giới hạn quyền. Coverage toàn dự án đạt 93,6% dòng, trên ngưỡng 90% mà
+CI yêu cầu.
+
+Load test phát hiện và đã sửa hai lỗi trong `src/server/net.c`: người vào
+phòng sớm bị ngắt kết nối khi 100 người JOIN cùng lúc làm đầy bộ đệm ghi,
+và một số client nhận QUESTION trễ khoảng 40 ms do thuật toán Nagle. Server
+nay đẩy dữ liệu xuống socket khi bộ đệm sắp đầy và bật `TCP_NODELAY`.
+
+Ngân hàng câu hỏi `data/questions.txt` có 60 câu về mạng máy tính, lập
+trình C, toán, khoa học, địa lý và văn hoá, đáp án đúng phân bố đều A–D.
+
+## Chạy dự án trong VS Code
+
+Dự án build bằng GCC trên Linux, nên trên Windows cần mở thư mục qua WSL:
+
+1. Cài WSL Ubuntu, rồi trong terminal Ubuntu cài công cụ:
+   `sudo apt install -y build-essential gdb libssl-dev python3 valgrind gcovr clang-format`.
+2. Cài VS Code trên Windows cùng extension **WSL** và **C/C++**
+   (`.vscode/extensions.json` đã gợi ý sẵn).
+3. Mở terminal Ubuntu, `cd` vào thư mục dự án (ổ D: là `/mnt/d/...`,
+   nên clone vào `~` để build nhanh hơn) rồi chạy `code .`.
+4. `Ctrl+Shift+B` chạy task **build**. `Terminal → Run Task` có các task
+   **test**, **coverage**, **valgrind**, **run server**, **run client** và
+   **load test suite (L1-L5)**.
+5. Chạy task **run server**, sau đó chạy **run client** hai hoặc ba lần để
+   mở nhiều client, mỗi client một tab terminal. Đăng ký, đăng nhập, JOIN
+   và START như phần demo ở trên.
+6. `F5` với cấu hình **Debug server** hoặc **Debug client** để đặt
+   breakpoint bằng gdb.
 
 ## Hook kiểm tra khoảng cách commit
 

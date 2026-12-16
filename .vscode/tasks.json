@@ -1,0 +1,61 @@
+{
+    "version": "2.0.0",
+    "tasks": [
+        {
+            "label": "build",
+            "type": "shell",
+            "command": "make all loadtest",
+            "group": { "kind": "build", "isDefault": true },
+            "problemMatcher": ["$gcc"]
+        },
+        {
+            "label": "test",
+            "type": "shell",
+            "command": "make test",
+            "group": { "kind": "test", "isDefault": true },
+            "problemMatcher": ["$gcc"]
+        },
+        {
+            "label": "coverage",
+            "type": "shell",
+            "command": "make coverage",
+            "group": "test",
+            "problemMatcher": ["$gcc"]
+        },
+        {
+            "label": "valgrind",
+            "type": "shell",
+            "command": "make valgrind",
+            "group": "test",
+            "problemMatcher": []
+        },
+        {
+            "label": "format",
+            "type": "shell",
+            "command": "make format && make format-check",
+            "problemMatcher": []
+        },
+        {
+            "label": "run server",
+            "type": "shell",
+            "command": "./build/server -p 5500 -d data",
+            "dependsOn": "build",
+            "isBackground": true,
+            "problemMatcher": [],
+            "presentation": { "panel": "dedicated", "group": "game" }
+        },
+        {
+            "label": "run client",
+            "type": "shell",
+            "command": "./build/client -h 127.0.0.1 -p 5500",
+            "problemMatcher": [],
+            "presentation": { "panel": "new", "focus": true, "group": "game" }
+        },
+        {
+            "label": "load test suite (L1-L5)",
+            "type": "shell",
+            "command": "make loadtest-suite",
+            "problemMatcher": []
+        }
+    ]
+}
