@@ -44,6 +44,13 @@ static void test_reject_invalid_questions(void) {
     char oversized[1024];
     memset(oversized, 'x', sizeof(oversized));
     TEST_ASSERT_EQUAL_INT(-1, load(oversized, sizeof(oversized), &question, 1, &count));
+    char long_option[QUESTION_OPTION_CAPACITY + 16];
+    memset(long_option, 'o', sizeof(long_option) - 1);
+    long_option[sizeof(long_option) - 1] = '\0';
+    char record[QUESTION_OPTION_CAPACITY + 64];
+    int written = snprintf(record, sizeof(record), "Q|%s|2|3|4|D\n", long_option);
+    TEST_ASSERT_TRUE(written > 0 && written < (int)sizeof(record));
+    TEST_ASSERT_EQUAL_INT(-1, load(record, (size_t)written, &question, 1, &count));
 }
 
 static void test_shuffle_preserves_question_and_answer_pairs(void) {

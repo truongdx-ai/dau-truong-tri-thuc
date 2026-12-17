@@ -6,6 +6,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <netinet/in.h>
+#include <netinet/tcp.h>
 #include <poll.h>
 #include <stdlib.h>
 #include <string.h>
@@ -55,10 +56,27 @@ int net_listen(uint16_t port) {
     return fd;
 }
 
+/* Push queued output to the kernel without blocking so a burst of
+ * broadcasts in one poll round does not overflow a reading client. */
+static void flush_pending(Server *server, size_t slot) {
+    Client *client = &server->clients[slot];
+    while (client->sent < client->length) {
+        ssize_t n = send(server->fds[slot + 1].fd, client->output + client->sent,
+                         client->length - client->sent, MSG_NOSIGNAL);
+        if (n <= 0) {
+            return;
+        }
+        client->sent += (size_t)n;
+    }
+}
+
 static int emit(void *context, size_t slot, const char *line) {
     Server *server = context;
     Client *client = &server->clients[slot];
     size_t length = strlen(line);
+    if (length > sizeof(client->output) - (client->length - client->sent)) {
+        flush_pending(server, slot);
+    }
     size_t pending = client->length - client->sent;
     if (length > sizeof(client->output) - pending) {
         client->failed = 1;
@@ -144,7 +162,9 @@ static void accept_client(Server *server) {
     if (fd < 0) {
         return;
     }
-    if (nonblocking(fd) == 0) {
+    /* Small lines must not wait for delayed ACKs: answer speed decides roles. */
+    int one = 1;
+    if (nonblocking(fd) == 0 && setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &one, sizeof(one)) == 0) {
         for (size_t i = 0; i < SESSION_LIMIT; ++i) {
             if (server->fds[i + 1].fd < 0) {
                 server->fds[i + 1] = (struct pollfd){.fd = fd, .events = POLLIN};

@@ -136,9 +136,57 @@ tra điểm cuối cùng và bảng điểm của các client.
 Tag `v0.9.0` đánh dấu mốc chức năng Tuần 4 sau khi CI đạt. Nhóm cần chạy demo với người
 ngoài nhóm theo kế hoạch và review trước khi merge vào main.
 
-## Kiểm thử chịu tải (Load Test L1–L5)
+## Kiểm thử chịu tải Tuần 5
 
-Chạy bộ kiểm thử chịu tải tự động và sinh báo cáo tại `docs/load-test-report.md`:
+`make loadtest` build công cụ `build/loadtest` viết bằng C11 với pthread
+từ các tệp trong `tests/load/`. Mỗi luồng mô phỏng một client, đo thời gian
+bằng đồng hồ monotonic. Cờ `-m` chọn kịch bản:
+
+| Chế độ | Kịch bản | Kiểm tra |
+| --- | --- | --- |
+| `ping` | L1a – thông lượng | Đăng nhập rồi gửi PING liên tiếp, đo độ trễ p50/p95/p99 |
+| `join` | L1b – đồng thời | Các client cùng REGISTER, LOGIN rồi cùng JOIN |
+| `overflow` | L2 – quá tải | Mở hơn 100 kết nối, 100 được phục vụ, phần vượt bị đóng |
+| `game` | L3 – ván đầy đủ | 100 người chơi trọn một ván, đo broadcast QUESTION |
+| `churn` | L4 – kết nối liên tục | Kết nối và ngắt N lần, theo dõi số fd và RAM của server |
+| `bad` | L5 – dữ liệu xấu | Dòng quá dài, lệnh rác, byte NUL, gửi từng byte, đóng giữa chừng |
+
+```bash
+make all loadtest
+./build/server -p 5600 -d data &
+./build/loadtest -m ping -p 5600 -c 100 -n 1000
+./build/loadtest -m churn -p 5600 -n 5000 -P $!
+```
+
+Tham số chung: `-h` host, `-p` port, `-c` số client, `-n` số request
+hoặc số vòng, `-P` PID của server để đọc số fd và VmRSS trong `/proc`,
+`-u` tiền tố tên tài khoản. Chế độ `game` nhận thêm `-q` tệp câu hỏi để
+biết đáp án đúng, `-r` tỉ lệ trả lời đúng (mặc định 70%) và `-t` thời
+gian chờ tối đa. Công cụ in `status=PASS` và thoát mã 0 khi đạt.
+
+`make loadtest-suite` chạy toàn bộ L1–L5 với server riêng và thư mục dữ
+liệu tạm, mất khoảng 5 phút vì ván L3 có các lượt 30 giây thật. `make test`
+chạy bản rút gọn (`tests/load/run_suite.sh --quick`) gồm L2, L4 và L5.
+Số liệu đo và phân tích nằm trong `docs/load-test-report.md`.
+
+Bộ unit test Tuần 5 bổ sung các nhánh lỗi của log, account, question và
+client_net như stream không ghi được, đường dẫn cơ sở dữ liệu quá dài,
+thư mục không tạo được file tạm, lựa chọn câu hỏi quá dài và kết nối bị
+từ chối. Test quyền thư mục tự bỏ qua khi chạy bằng root vì root không bị
+giới hạn quyền. Coverage toàn dự án đạt 94,2% dòng, trên ngưỡng 90% mà
+CI yêu cầu.
+
+Load test phát hiện và đã sửa hai lỗi trong `src/server/net.c`: người vào
+phòng sớm bị ngắt kết nối khi 100 người JOIN cùng lúc làm đầy bộ đệm ghi,
+và một số client nhận QUESTION trễ khoảng 40 ms do thuật toán Nagle. Server
+nay đẩy dữ liệu xuống socket khi bộ đệm sắp đầy và bật `TCP_NODELAY`.
+
+Ngân hàng câu hỏi `data/questions.txt` có 60 câu về mạng máy tính, lập
+trình C, toán, khoa học, địa lý và văn hoá, đáp án đúng phân bố đều A–D.
+
+## Bộ kiểm thử chịu tải bằng Python
+
+Ngoài công cụ C ở trên, `tests/load/load_test.py` là bộ kiểm thử bổ sung bằng Python asyncio, sinh báo cáo tại `docs/load-test-report-python.md`:
 
 ```bash
 make load-test
@@ -152,14 +200,50 @@ Kịch bản trong `tests/load/load_test.py` gồm 5 mức kiểm thử (L1–L5
 - **L4**: `100` người chơi đồng loạt `JOIN` kích hoạt phát sóng `PLAYERS` phân mảnh.
 - **L5**: `100` người chơi cùng `START`, nhận `QUESTION` + `SCOREBOARD` ban đầu (100 dòng mỗi client) và đồng loạt gửi `ANSWER` vòng loại, xác minh đúng `1 MAIN` và `99 SUB`.
 
-## Hook kiểm tra khoảng cách commit
+## Chơi bằng giao diện web
 
-Chạy một lần trong mỗi bản sao repo:
+Ngoài client dòng lệnh, có thể chơi trên trình duyệt:
 
 ```bash
-chmod +x .githooks/pre-commit
-git config core.hooksPath .githooks
+make web            # bật server game (cổng 5500) và cổng web (cổng 8080)
 ```
 
-Hook cập nhật thông tin từ `origin`, rồi kiểm tra mốc 30 phút dựa trên các
-commit có trong repo cục bộ và các nhánh đã fetch.
+Mở `http://localhost:8080`, chọn **Tạo tài khoản** hoặc **Đăng nhập**, bấm
+**Vào phòng**, rồi chủ phòng bấm **Bắt đầu ván**. Mỗi tab trình duyệt là một
+người chơi, nên có thể mở 2–3 tab để thử trên một máy. Trả lời bằng cách
+bấm vào bảng đáp án hoặc phím A–D (1–4); người chơi chính bỏ qua câu bằng
+nút **Bỏ qua** hoặc phím S. `Ctrl+C` trong terminal dừng cả server và
+cổng web. Nếu server đã chạy sẵn ở cổng 5500 thì chạy riêng cổng web:
+`python3 web/gateway.py`.
+
+Trình duyệt không mở được kết nối TCP thô, nên `web/gateway.py` (chỉ dùng
+thư viện chuẩn Python 3.8+) phục vụ trang trong `web/static/` và nối mỗi
+WebSocket với một kết nối TCP tới server C. Mỗi tin nhắn WebSocket là đúng
+một dòng giao thức trong `docs/protocol.md`; cổng không đổi nội dung, nên
+server C vẫn kiểm tra mọi luật chơi. Cổng web chỉ nhận WebSocket từ chính
+trang của nó và mặc định chỉ lắng nghe trên 127.0.0.1. Để bạn bè cùng mạng
+LAN vào chơi: `LISTEN=0.0.0.0 make web`, rồi mở `http://<IP-máy-bạn>:8080`.
+Mục **Nhật ký giao thức** ở cuối trang hiện các dòng đã gửi và nhận.
+
+`tests/integration/test_web_gateway.py` (chạy trong `make test`) kiểm tra
+trang tĩnh, chặn đường dẫn lạ và Origin lạ, chuyển tiếp REGISTER, LOGIN,
+JOIN, START qua WebSocket và báo lỗi khi server game chưa bật.
+
+## Chạy dự án trong VS Code
+
+Dự án build bằng GCC trên Linux, nên trên Windows cần mở thư mục qua WSL:
+
+1. Cài WSL Ubuntu, rồi trong terminal Ubuntu cài công cụ:
+   `sudo apt install -y build-essential gdb libssl-dev python3 valgrind gcovr clang-format`.
+2. Cài VS Code trên Windows cùng extension **WSL** và **C/C++**
+   (`.vscode/extensions.json` đã gợi ý sẵn).
+3. Mở terminal Ubuntu, `cd` vào thư mục dự án (ổ D: là `/mnt/d/...`,
+   nên clone vào `~` để build nhanh hơn) rồi chạy `code .`.
+4. `Ctrl+Shift+B` chạy task **build**. `Terminal → Run Task` có các task
+   **test**, **coverage**, **valgrind**, **run server**, **run client** và
+   **load test suite (L1-L5)**.
+5. Chạy task **play on web** rồi mở `http://localhost:8080`, mỗi tab
+   trình duyệt là một người chơi. Hoặc chạy task **run server**, sau đó
+   **run client** hai hoặc ba lần, mỗi client một tab terminal.
+6. `F5` với cấu hình **Debug server** hoặc **Debug client** để đặt
+   breakpoint bằng gdb.

@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Đấu trường tri thức</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;700;800&display=swap">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <h1 class="brand">Đấu trường tri thức</h1>
+    <div class="topbar-right">
+      <span class="conn" id="conn" data-state="connecting">Đang kết nối…</span>
+      <span class="me" id="me" hidden></span>
+      <button class="ghost" id="logout" type="button" hidden>Đăng xuất</button>
+    </div>
+  </header>
+
+  <main class="arena">
+    <section class="stage" aria-live="polite">
+
+      <!-- Màn hình đăng nhập -->
+      <div class="screen" id="screen-auth">
+        <div class="auth">
+          <h2>Vào đấu trường</h2>
+          <p class="lead">Đăng nhập để vào phòng chờ. Chưa có tài khoản thì chọn Tạo tài khoản.</p>
+          <div class="tabs" role="tablist">
+            <button type="button" role="tab" id="tab-login" aria-selected="true">Đăng nhập</button>
+            <button type="button" role="tab" id="tab-register" aria-selected="false">Tạo tài khoản</button>
+          </div>
+          <form id="auth-form" autocomplete="on" novalidate>
+            <label>Tên người chơi
+              <input id="username" name="username" maxlength="32" autocomplete="username"
+                     placeholder="ví dụ: an_k67" required>
+            </label>
+            <label>Mật khẩu
+              <input id="password" name="password" type="password" maxlength="128"
+                     autocomplete="current-password" required>
+            </label>
+            <p class="form-hint">Tên gồm chữ không dấu, số, dấu _ hoặc -, tối đa 32 ký tự.</p>
+            <button class="primary" id="auth-submit" type="submit">Đăng nhập</button>
+          </form>
+        </div>
+      </div>
+
+      <!-- Phòng chờ -->
+      <div class="screen" id="screen-lobby" hidden>
+        <div class="lobby">
+          <h2 id="lobby-title">Phòng chờ</h2>
+          <p class="lead" id="lobby-text">Vào phòng để cùng chơi. Người vào phòng sớm nhất là chủ phòng và bấm Bắt đầu khi đủ từ 2 người.</p>
+          <div class="lobby-actions">
+            <button class="primary" id="join" type="button">Vào phòng</button>
+            <button class="primary" id="start" type="button" hidden>Bắt đầu ván</button>
+            <button class="ghost" id="leave" type="button" hidden>Rời phòng</button>
+          </div>
+          <ul class="rules">
+            <li>Vòng loại: ai trả lời đúng nhanh nhất trở thành người chơi chính.</li>
+            <li>Mỗi lượt: người chơi chính có 60 giây, người chơi phụ có 30 giây.</li>
+            <li>Người chơi chính trả lời sai bị loại; người chơi phụ trả lời sai cũng bị loại.</li>
+            <li>Người chơi chính được bỏ qua câu hỏi tối đa 2 lần mỗi ván.</li>
+          </ul>
+        </div>
+      </div>
+
+      <!-- Câu hỏi -->
+      <div class="screen" id="screen-game" hidden>
+        <div class="round">
+          <span class="round-kind" id="round-kind">Vòng loại</span>
+          <span class="role" id="role" hidden></span>
+          <span class="clock" id="clock" aria-label="Thời gian còn lại">30</span>
+        </div>
+        <div class="lamps" id="lamps" aria-hidden="true"></div>
+        <p class="question" id="question"></p>
+        <div class="answers" id="answers">
+          <button type="button" class="plaque" data-choice="A"><b>A</b><span></span></button>
+          <button type="button" class="plaque" data-choice="B"><b>B</b><span></span></button>
+          <button type="button" class="plaque" data-choice="C"><b>C</b><span></span></button>
+          <button type="button" class="plaque" data-choice="D"><b>D</b><span></span></button>
+        </div>
+        <div class="game-foot">
+          <p class="status" id="status"></p>
+          <button class="ghost" id="skip" type="button" hidden>Bỏ qua câu này (còn 2)</button>
+        </div>
+        <p class="last" id="last-result" hidden></p>
+        <p class="keys" id="keys">Phím tắt: A, B, C, D hoặc 1–4 để trả lời, S để bỏ qua.</p>
+      </div>
+    </section>
+
+    <aside class="side">
+      <h2 class="side-title" id="side-title">Người trong phòng</h2>
+      <ol class="board" id="board"></ol>
+      <p class="board-empty" id="board-empty">Chưa có ai trong phòng.</p>
+      <p class="board-note" id="board-note" hidden>Điểm chỉ đổi khi có người trả lời sai. Người chơi chính đúng thì lấy điểm của người chơi phụ sai. Người chơi chính sai thì bị loại và điểm chia cho người chơi phụ đúng. Mọi người cùng đúng thì điểm giữ nguyên.</p>
+    </aside>
+  </main>
+
+  <details class="journal">
+    <summary>Nhật ký giao thức</summary>
+    <ol id="journal"></ol>
+  </details>
+
+  <div class="toast" id="toast" role="status" hidden></div>
+
+  <dialog id="result">
+    <h2 id="result-title"></h2>
+    <p id="result-text"></p>
+    <div class="dialog-actions">
+      <button class="primary" id="result-again" type="button">Bắt đầu ván mới</button>
+      <button class="ghost" id="result-close" type="button">Đóng</button>
+    </div>
+  </dialog>
+
+  <div class="offline" id="offline" hidden>
+    <div>
+      <h2>Mất kết nối tới server</h2>
+      <p id="offline-text">Hãy kiểm tra server game và cổng web còn chạy không, rồi kết nối lại.</p>
+      <button class="primary" id="reconnect" type="button">Kết nối lại</button>
+    </div>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
