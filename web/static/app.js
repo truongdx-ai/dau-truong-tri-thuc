@@ -190,7 +190,11 @@ function onEvent(fields) {
       state.boardDraft &&
       state.boardDraft.push({ name: fields[1], points: Number(fields[2]), status: fields[3] }),
     SCOREBOARD_END: () => {
-      state.board = state.boardDraft || [];
+      const before = new Map(state.board.map((row) => [row.name, row.points]));
+      state.board = (state.boardDraft || []).map((row) => ({
+        ...row,
+        delta: before.has(row.name) ? row.points - before.get(row.name) : 0,
+      }));
       state.boardDraft = null;
       renderSide();
     },
@@ -202,13 +206,14 @@ function onEvent(fields) {
 /* ---------- Ván chơi ---------- */
 
 function newGame() {
-  return { role: null, mainName: null, eliminated: false, skipsLeft: 2, over: false };
+  return { role: null, mainName: null, eliminated: false, skipsLeft: 2, over: false, myPoints: 10 };
 }
 
 function onQuestion(fields) {
   const [, qid, kind, secs, text, ...options] = fields;
   if (!state.game || state.game.over) {
     state.game = newGame();
+    state.board = [];
     $("result").open && $("result").close();
   }
   Object.assign(state.game, {
@@ -285,8 +290,12 @@ function onTurnResult(fields) {
   if (!game) return;
   game.correct = correct;
   stopTimer();
+  const unchanged = status === "CORRECT" && game.myPoints === Number(points);
+  game.myPoints = Number(points);
   game.lastResult = game.message = {
-    CORRECT: `Chính xác! Bạn đang có ${points} điểm.`,
+    CORRECT: unchanged
+      ? `Chính xác! Không ai trả lời sai nên điểm giữ nguyên ${points}.`
+      : `Chính xác! Bạn đang có ${points} điểm.`,
     WRONG: `Sai rồi. Đáp án đúng là ${correct}.`,
     SKIPPED: `Bạn đã bỏ qua. Đáp án đúng là ${correct}, bạn đang có ${points} điểm.`,
   }[status] || `Đáp án đúng là ${correct}.`;
@@ -429,36 +438,76 @@ function renderGame(game) {
   $("keys").hidden = locked;
 }
 
+const STATUS_LABELS = { ACTIVE: "Đang chơi", ELIMINATED: "Đã bị loại", DISCONNECTED: "Đã rời" };
+const STATUS_ORDER = { ACTIVE: 0, ELIMINATED: 1, DISCONNECTED: 2 };
+
+/* Người chơi chính theo ROLE gần nhất; ẩn khi người đó đã bị loại vì
+ * người xem đã bị loại không còn nhận ROLE mới. */
+function currentMain() {
+  const game = state.game;
+  if (!game || !game.mainName || game.over) return null;
+  const row = state.board.find((entry) => entry.name === game.mainName);
+  return row && row.status !== "ACTIVE" ? null : game.mainName;
+}
+
+function sortedBoard(main) {
+  return [...state.board].sort(
+    (a, b) =>
+      b.points - a.points ||
+      (b.name === main) - (a.name === main) ||
+      STATUS_ORDER[a.status] - STATUS_ORDER[b.status] ||
+      a.name.localeCompare(b.name)
+  );
+}
+
+function boardRow(row, rank, main) {
+  const item = document.createElement("li");
+  item.classList.toggle("me", row.name === state.user);
+  item.classList.toggle("main", row.name === main);
+  item.classList.toggle("plain", !rank);
+  if (row.status) item.dataset.status = row.status;
+  if (rank) {
+    const place = document.createElement("span");
+    place.className = "rank";
+    place.textContent = String(rank);
+    item.append(place);
+  }
+  const name = document.createElement("span");
+  name.className = "name";
+  name.textContent = row.name === state.user ? `${row.name} (bạn)` : row.name;
+  const tags = [];
+  if (row.name === main) tags.push("Người chơi chính");
+  else if (row.status) tags.push(STATUS_LABELS[row.status] || row.status);
+  if (tags.length) {
+    const small = document.createElement("small");
+    small.textContent = tags.join(", ");
+    name.append(small);
+  }
+  item.append(name);
+  if (rank) {
+    const delta = document.createElement("span");
+    delta.className = "delta";
+    if (row.delta) {
+      delta.dataset.sign = row.delta > 0 ? "up" : "down";
+      delta.textContent = row.delta > 0 ? `+${row.delta}` : `−${-row.delta}`;
+    }
+    const points = document.createElement("span");
+    points.className = "points";
+    points.textContent = String(row.points);
+    item.append(delta, points);
+  }
+  return item;
+}
+
 function renderSide() {
-  const showBoard = state.board.length > 0 && state.game;
+  const showBoard = state.board.length > 0 && Boolean(state.game);
+  const main = showBoard ? currentMain() : null;
   $("side-title").textContent = showBoard ? "Bảng điểm" : "Người trong phòng";
-  const list = $("board");
-  list.replaceChildren();
-  const rows = showBoard
-    ? [...state.board].sort((a, b) => b.points - a.points)
-    : state.players.map((name) => ({ name }));
-  const labels = { ACTIVE: "Đang chơi", ELIMINATED: "Đã bị loại", DISCONNECTED: "Đã rời" };
-  rows.forEach((row) => {
-    const item = document.createElement("li");
-    item.classList.toggle("me", row.name === state.user);
-    if (row.status) item.dataset.status = row.status;
-    const name = document.createElement("span");
-    name.className = "name";
-    name.textContent = row.name;
-    if (row.status) {
-      const small = document.createElement("small");
-      small.textContent = labels[row.status] || row.status;
-      name.append(small);
-    }
-    item.append(name);
-    if (showBoard) {
-      const points = document.createElement("span");
-      points.className = "points";
-      points.textContent = String(row.points);
-      item.append(points);
-    }
-    list.append(item);
-  });
+  const rows = showBoard ? sortedBoard(main) : state.players.map((name) => ({ name }));
+  $("board").replaceChildren(
+    ...rows.map((row, index) => boardRow(row, showBoard ? index + 1 : 0, main))
+  );
+  $("board-note").hidden = !showBoard;
   $("board-empty").hidden = rows.length > 0;
   $("board-empty").textContent = state.user ? "Chưa có ai trong phòng." : "Đăng nhập để xem phòng chờ.";
 }

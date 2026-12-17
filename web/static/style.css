@@ -224,14 +224,24 @@ form input:focus { border-color: var(--lamp); outline: none; }
 .board { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; max-height: 60vh; overflow-y: auto; }
 .board li {
   display: grid;
-  grid-template-columns: 1fr auto;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
   align-items: center;
   gap: 8px;
   padding: 8px 10px;
   border-radius: 8px;
   background: var(--studio);
 }
-.board li.me { outline: 1px solid var(--lamp); }
+.board li.me { outline: 1px solid var(--muted); }
+.board li.plain { grid-template-columns: minmax(0, 1fr); }
+.board li.main { background: linear-gradient(90deg, rgba(255, 180, 0, .22), var(--studio) 70%); box-shadow: inset 3px 0 0 var(--lamp); }
+.board li.main .name::before { content: "◆ "; color: var(--lamp); }
+.board li.main small { color: var(--lamp); }
+.board .rank { width: 1.6em; text-align: center; font-weight: 800; color: var(--muted); font-variant-numeric: tabular-nums; }
+.board li:first-child .rank { color: var(--lamp); }
+.board .delta { font-size: .8rem; font-weight: 700; font-variant-numeric: tabular-nums; min-width: 2.6em; text-align: right; }
+.board .delta[data-sign="up"] { color: var(--ok); }
+.board .delta[data-sign="down"] { color: #ff8a8d; }
+.board-note { margin: 14px 0 0; font-size: .8rem; line-height: 1.45; color: var(--muted); }
 .board .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
 .board .name small { display: block; font-size: .75rem; color: var(--muted); font-weight: 400; }
 .board .points { font-weight: 800; font-variant-numeric: tabular-nums; }
