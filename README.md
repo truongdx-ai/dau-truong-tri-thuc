@@ -2,8 +2,39 @@
 
 Dự án môn Lập trình mạng mô phỏng gameshow nhiều người chơi bằng C11 trên Linux.
 Server TCP nhận kết nối IPv4 tại `127.0.0.1`, hỗ trợ đăng ký, đăng nhập,
-phòng chờ, vòng loại và lượt chơi có tính điểm. Client CLI vừa nhận sự kiện từ server vừa đọc
-lệnh người dùng bằng `poll()`.
+phòng chờ, vòng loại và lượt chơi có tính điểm. Server xử lý nhiều client
+bằng **đa luồng (POSIX threads)**: mỗi client một luồng. Client CLI vừa nhận
+sự kiện từ server vừa đọc lệnh người dùng bằng `poll()`.
+
+## Mô hình đa luồng của server
+
+Mã nằm trong `src/server/net.c`. Server có ba loại luồng:
+
+| Luồng | Số lượng | Việc làm |
+| --- | --- | --- |
+| Luồng chính | 1 | `accept()` kết nối mới, tạo luồng client, đóng ngay kết nối thứ 101 |
+| Luồng client | 1 cho mỗi client, tối đa 100 | `recv()` socket của mình, tách dòng, xử lý lệnh, gửi trả lời |
+| Luồng hẹn giờ | 1 | Kết thúc lượt khi hết 30/60 giây, đóng phiên quá 5 phút không hoạt động |
+
+Trạng thái dùng chung (phiên, phòng chờ, ván chơi, bộ đệm ghi của các client)
+được bảo vệ bởi một `pthread_mutex_t`. Mỗi lệnh chạy trọn vẹn khi giữ khoá,
+nên thứ tự xử lý vẫn rõ ràng: người trả lời đúng trước là người được khoá
+xử lý trước. Gửi tin cho người khác (broadcast câu hỏi, bảng điểm) chỉ ghi
+vào bộ đệm của người nhận rồi đẩy xuống socket không chặn, nên một client
+chậm không làm treo luồng khác.
+
+Việc băm mật khẩu PBKDF2 (khoảng 150 ms mỗi lần) chạy **ngoài khoá**: dispatcher
+nhả khoá trong lúc băm (`unlock`/`relock` trong `Dispatcher`), và một semaphore
+giới hạn số luồng băm cùng lúc bằng số lõi CPU trừ một. Nhờ vậy khi nhiều người
+đăng ký hoặc đăng nhập, những người đang chơi vẫn nhận phản hồi trong vài
+mili giây thay vì phải chờ. Khi ghi `users.db`, mật khẩu được băm trước rồi
+mới khoá file (`flock`), nên các luồng chỉ chờ nhau ở bước ghi file ngắn.
+
+Các luồng phụ chặn mọi tín hiệu nên SIGINT/SIGTERM luôn đến luồng chính;
+khi dừng, luồng chính đánh thức các luồng client bằng `shutdown()` và
+`pthread_join()` tất cả trước khi thoát. Mã đã được kiểm tra với
+ThreadSanitizer (`-fsanitize=thread`) qua test tích hợp, ván 10 người và 25
+người đăng nhập đồng thời, không có cảnh báo data race.
 
 ## Build và kiểm thử trên Ubuntu hoặc WSL
 
@@ -173,7 +204,7 @@ Bộ unit test Tuần 5 bổ sung các nhánh lỗi của log, account, question
 client_net như stream không ghi được, đường dẫn cơ sở dữ liệu quá dài,
 thư mục không tạo được file tạm, lựa chọn câu hỏi quá dài và kết nối bị
 từ chối. Test quyền thư mục tự bỏ qua khi chạy bằng root vì root không bị
-giới hạn quyền. Coverage toàn dự án đạt 94,2% dòng, trên ngưỡng 90% mà
+giới hạn quyền. Coverage toàn dự án đạt 94,4% dòng, trên ngưỡng 90% mà
 CI yêu cầu.
 
 Load test phát hiện và đã sửa hai lỗi trong `src/server/net.c`: người vào

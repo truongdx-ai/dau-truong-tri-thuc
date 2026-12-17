@@ -1,6 +1,7 @@
 CC = gcc
 CPPFLAGS += -Iinclude -D_POSIX_C_SOURCE=200809L
-CFLAGS += -std=c11 -Wall -Wextra -Wpedantic -Werror -g
+CFLAGS += -std=c11 -Wall -Wextra -Wpedantic -Werror -g -pthread
+LDFLAGS += -pthread
 
 BUILD_DIR ?= build
 UNITY_DIR := third_party/unity

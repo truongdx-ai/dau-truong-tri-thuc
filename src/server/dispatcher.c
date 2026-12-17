@@ -121,13 +121,28 @@ void dispatcher_disconnect(Dispatcher *server, size_t slot) {
     }
 }
 
+/* Việc băm mật khẩu tốn khoảng 150 ms: cho các luồng khác chạy trong lúc đó. */
+static void slow_work_begin(Dispatcher *server) {
+    if (server->unlock != NULL) {
+        server->unlock(server->context);
+    }
+}
+
+static void slow_work_end(Dispatcher *server) {
+    if (server->relock != NULL) {
+        server->relock(server->context);
+    }
+}
+
 static const char *authenticate(Dispatcher *server, size_t slot, ProtocolMessage *message,
                                 int64_t now) {
     if (server->lobby.sessions[slot].username[0] != '\0') {
         return "409|ALREADY_LOGGED_IN\n";
     }
+    slow_work_begin(server);
     AccountResult result =
         account_authenticate(server->config->users_path, message->fields[1], message->fields[2]);
+    slow_work_end(server);
     if (result == ACCOUNT_ERROR) {
         return "500|STORAGE_ERROR\n";
     }
@@ -140,8 +155,10 @@ static const char *authenticate(Dispatcher *server, size_t slot, ProtocolMessage
 }
 
 static const char *register_user(Dispatcher *server, ProtocolMessage *message) {
+    slow_work_begin(server);
     AccountResult result =
         account_register(server->config->users_path, message->fields[1], message->fields[2]);
+    slow_work_end(server);
     const char *responses[] = {"200|OK\n", "400|BAD_REQUEST\n", "409|USER_EXISTS\n",
                                "500|STORAGE_ERROR\n"};
     return responses[result];
