@@ -53,7 +53,10 @@ static AccountResult copy_records(const char *path, FILE *output, const char *us
     return result;
 }
 
-static AccountResult write_record(FILE *output, const char *username, const char *password) {
+/* Băm mật khẩu trước khi khoá file, để nhiều luồng đăng ký cùng lúc chỉ phải
+ * chờ nhau ở bước ghi file ngắn chứ không phải ở bước PBKDF2. */
+static AccountResult make_record(char *record, size_t size, const char *username,
+                                 const char *password) {
     unsigned char salt[16], hash[32];
     if (RAND_bytes(salt, sizeof(salt)) != 1 ||
         PKCS5_PBKDF2_HMAC(password, (int)strlen(password), salt, sizeof(salt), ACCOUNT_ITERATIONS,
@@ -63,14 +66,13 @@ static AccountResult write_record(FILE *output, const char *username, const char
     char salt_hex[sizeof(salt) * 2 + 1], hash_hex[sizeof(hash) * 2 + 1];
     hex_encode(salt_hex, salt, sizeof(salt));
     hex_encode(hash_hex, hash, sizeof(hash));
-    return fprintf(output, "%s|pbkdf2-sha256|%d|%s|%s\n", username, ACCOUNT_ITERATIONS, salt_hex,
-                   hash_hex) < 0
-               ? ACCOUNT_ERROR
-               : ACCOUNT_OK;
+    int length = snprintf(record, size, "%s|pbkdf2-sha256|%d|%s|%s\n", username, ACCOUNT_ITERATIONS,
+                          salt_hex, hash_hex);
+    return length < 0 || (size_t)length >= size ? ACCOUNT_ERROR : ACCOUNT_OK;
 }
 
 static AccountResult update_db(const char *path, char *temporary, const char *username,
-                               const char *password) {
+                               const char *record) {
     int fd = mkstemp(temporary);
     if (fd < 0) {
         return ACCOUNT_ERROR;
@@ -82,8 +84,8 @@ static AccountResult update_db(const char *path, char *temporary, const char *us
         return ACCOUNT_ERROR;
     }
     AccountResult result = copy_records(path, output, username);
-    if (result == ACCOUNT_OK) {
-        result = write_record(output, username, password);
+    if (result == ACCOUNT_OK && fputs(record, output) == EOF) {
+        result = ACCOUNT_ERROR;
     }
     if (result == ACCOUNT_OK && (fflush(output) == EOF || fsync(fd) < 0)) {
         result = ACCOUNT_ERROR;
@@ -109,13 +111,17 @@ AccountResult account_register(const char *path, const char *username, const cha
         snprintf(temporary, sizeof(temporary), "%s.tmp.XXXXXX", path) >= (int)sizeof(temporary)) {
         return ACCOUNT_ERROR;
     }
+    char record[256];
+    if (make_record(record, sizeof(record), username, password) != ACCOUNT_OK) {
+        return ACCOUNT_ERROR;
+    }
     int lock = open(lock_path, O_CREAT | O_RDWR | O_CLOEXEC, 0600);
     if (lock < 0) {
         return ACCOUNT_ERROR;
     }
     AccountResult result = ACCOUNT_ERROR;
     if (flock(lock, LOCK_EX) == 0) {
-        result = update_db(path, temporary, username, password);
+        result = update_db(path, temporary, username, record);
     }
     close(lock);
     return result;

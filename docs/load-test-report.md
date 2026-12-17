@@ -1,8 +1,9 @@
 # Báo cáo kiểm thử chịu tải
 
 Báo cáo ghi lại kết quả chạy công cụ `build/loadtest` (mã nguồn trong
-`tests/load/`) với server `build/server` ở chế độ một tiến trình, một luồng,
-vòng lặp `poll()`. Mục tiêu là xác nhận server phục vụ ổn định 100 kết nối
+`tests/load/`) với server `build/server` theo mô hình đa luồng: mỗi client
+một luồng, một luồng hẹn giờ, trạng thái chung bảo vệ bằng mutex (xem mục
+"Mô hình đa luồng của server" trong README). Mục tiêu là xác nhận server phục vụ ổn định 100 kết nối
 đồng thời, giới hạn thiết kế theo luật R1, qua đủ năm kịch bản L1–L5 trong
 kế hoạch dự án, đồng thời đo độ trễ phản hồi dưới tải.
 
@@ -48,7 +49,7 @@ hỏi, đúng với xác suất 70% (`-r`). `make test` chạy bản rút gọn
 
 Ubuntu 24.04.5, GCC 13.3, Intel Xeon 2,30 GHz (2 vCPU), 8 GB RAM. Server
 và công cụ chạy cùng máy qua loopback, build mặc định của Makefile (`-g`,
-không tối ưu), đo ngày 15/12/2026. Số liệu tuyệt đối sẽ khác trên máy khác;
+không tối ưu), đo ngày 17/12/2026 với server đa luồng. Số liệu tuyệt đối sẽ khác trên máy khác;
 điều cần giữ là không có lỗi và độ trễ ở mức mili giây.
 
 ## Kết quả
@@ -57,18 +58,18 @@ không tối ưu), đo ngày 15/12/2026. Số liệu tuyệt đối sẽ khác t
 
 | Client | Request/client | Tổng request | Lỗi | Throughput (req/s) | p50 (ms) | p95 (ms) | p99 (ms) | max (ms) |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 10 | 1000 | 10.000 | 0 | 110.780 | 0,065 | 0,149 | 0,221 | 1,204 |
-| 100 | 50 | 5.000 | 0 | 128.032 | 0,599 | 1,044 | 1,757 | 5,790 |
-| 100 | 200 | 20.000 | 0 | 143.911 | 0,606 | 0,929 | 2,073 | 15,290 |
-| 100 | 1000 (ngâm tải) | 100.000 | 0 | 138.829 | 0,697 | 0,923 | 1,320 | 4,035 |
+| 10 | 1000 | 10.000 | 0 | 73.083 | 0,084 | 0,416 | 0,750 | 1,689 |
+| 100 | 50 | 5.000 | 0 | 70.593 | 0,130 | 4,719 | 14,617 | 34,359 |
+| 100 | 200 | 20.000 | 0 | 62.750 | 0,176 | 5,962 | 10,867 | 38,213 |
+| 100 | 1000 (ngâm tải) | 100.000 | 0 | 72.549 | 0,655 | 4,974 | 9,413 | 44,083 |
 
 ### L1b – 100 client cùng REGISTER, LOGIN, JOIN
 
 | Lệnh | Thành công | p50 (ms) | p95 (ms) | max (ms) |
 | --- | --- | --- | --- | --- |
-| REGISTER | 100/100 | 15.257 | 19.515 | 24.715 |
-| LOGIN | 100/100 | 15.513 | 15.593 | 15.593 |
-| JOIN | 100/100 | 3,473 | 4,191 | 4,579 |
+| REGISTER | 100/100 | 6.695 | 12.471 | 13.097 |
+| LOGIN | 100/100 | 12.780 | 13.073 | 13.095 |
+| JOIN | 100/100 | 4,279 | 12,638 | 14,707 |
 
 ### L2 – Quá tải 150 kết nối
 
@@ -83,17 +84,17 @@ không tối ưu), đo ngày 15/12/2026. Số liệu tuyệt đối sẽ khác t
 | Người chơi nhận GAME_OVER | 100/100 |
 | Client có cùng kết quả và cùng bảng điểm cuối | 100/100 |
 | Số lần broadcast QUESTION | 5 |
-| START → QUESTION đầu tiên (p50 / p95 / max) | 1,915 / 3,460 / 3,943 ms |
-| Độ lệch lớn nhất giữa client nhận sớm nhất và muộn nhất | 3,044 ms |
+| START → QUESTION đầu tiên (p50 / p95 / max) | 3,141 / 3,796 / 3,889 ms |
+| Độ lệch lớn nhất giữa client nhận sớm nhất và muộn nhất | 1,527 ms |
 | Đáp án đã gửi / người bị loại | 352 / 76 |
 | Phản hồi lỗi ngoài dự kiến | 0 |
-| Thời lượng ván | 120,0 s (4 lượt × 30 s) |
+| Thời lượng ván | 120,2 s (4 lượt × 30 s) |
 
 ### L4 – 5.000 lần kết nối/ngắt
 
 | Chu kỳ | Ngắt sạch (PING/PONG) | Ngắt giữa dòng | Lỗi | Tốc độ | fd server (đầu → mỗi 1.000 → cuối) | VmRSS server |
 | --- | --- | --- | --- | --- | --- | --- |
-| 5.000 | 2.500 | 2.500 | 0 | 34.910 kết nối/s | 5 → 5 → 5 | 12.364 kB, không đổi |
+| 5.000 | 2.500 | 2.500 | 0 | 18.538 kết nối/s | 5 → 5 → 5 | 22.072 kB, không đổi |
 
 ### L5 – Dữ liệu xấu, 100 vòng mỗi loại
 
@@ -111,10 +112,37 @@ không tối ưu), đo ngày 15/12/2026. Số liệu tuyệt đối sẽ khác t
 | Đóng kết nối giữa dòng `REGISTER\|...` | Server không crash | 100/100 |
 
 Sau L5, số fd của server giữ nguyên 5 và một kết nối mới vẫn nhận `PONG`.
-Chạy server dưới `valgrind --leak-check=full` qua L2, L4, L5 và L1b thu nhỏ
-cho kết quả 0 lỗi bộ nhớ, không rò rỉ, server thoát mã 0 khi nhận SIGTERM.
+Server cũng được build với ThreadSanitizer (`-fsanitize=thread`) và chạy qua
+toàn bộ test tích hợp, L2/L4/L5 rút gọn, 25 người đăng ký và đăng nhập đồng
+thời và một ván 10 người: không có cảnh báo data race hay deadlock, server
+thoát mã 0 khi nhận SIGTERM.
 
-## Lỗi phát hiện và đã sửa
+## So sánh trước và sau khi chuyển sang đa luồng
+
+Đo trên cùng máy: 99 client chạy L1b (REGISTER, LOGIN, JOIN đồng thời), cùng
+lúc một client khác gửi PING mỗi 50 ms bằng `tests/load/ping_probe.py` để xem
+người đang chơi bị ảnh hưởng thế nào.
+
+| Chỉ số | Bản một luồng (`poll()`) | Bản đa luồng |
+| --- | --- | --- |
+| PING của người khác trong lúc 99 người đăng nhập: p50 / p95 | 0,23 / 0,40 ms | 0,11 / 1,20 ms |
+| PING chậm nhất của người khác | **13.015 ms** | **52 ms** |
+| Số PING đo được trong 30 giây | 93 (bị treo theo server) | 593 |
+| Tổng thời gian 99 người đăng ký + đăng nhập | 25,4 s | 25,7 s |
+
+Bản một luồng băm mật khẩu ngay trong vòng lặp sự kiện, nên trong lúc có
+người đăng nhập, mọi client khác phải chờ (một PING mất 13 giây). Bản đa
+luồng băm mật khẩu ngoài mutex trên luồng của chính người đăng nhập, nên
+người đang chơi vẫn nhận phản hồi trong vài chục mili giây. Trên máy 2 lõi,
+semaphore chỉ cho 1 luồng băm cùng lúc để chừa 1 lõi cho vào/ra, nên tổng
+thời gian đăng nhập không đổi; máy nhiều lõi hơn sẽ băm song song và nhanh hơn.
+
+Đổi lại, PING khi 100 client cùng gửi liên tục có p95 khoảng 5 ms thay vì
+khoảng 1 ms, vì 100 luồng phải tranh nhau một mutex và hệ điều hành chuyển
+qua lại giữa các luồng trên 2 lõi. Mức này vẫn rất nhỏ so với cửa sổ trả
+lời 30 giây; độ lệch nhận câu hỏi giữa 100 người chơi còn 1,5 ms.
+
+## Lỗi phát hiện và đã sửa (khi server còn chạy một luồng)
 
 1. **Client bị ngắt khi nhiều người JOIN cùng lúc.** Lần chạy L1b đầu tiên
    chỉ 50–56/100 client JOIN thành công. Mỗi JOIN broadcast PLAYERS tới
@@ -133,35 +161,32 @@ cho kết quả 0 lỗi bộ nhớ, không rò rỉ, server thoát mã 0 khi nh�
 
 ## Phân tích
 
-Với 100 client đồng thời, PING có p99 khoảng 1–2 ms và thông lượng trên
-100.000 request/s, phù hợp với mô hình một luồng: mỗi request chỉ tốn một
-lần đọc, định tuyến và ghi bộ đệm, không có khoá. Các giá trị max 5–15 ms
-xuất hiện đơn lẻ khi hệ điều hành lập lịch lại luồng trên máy 2 vCPU.
+Với 100 client đồng thời, server đa luồng đạt khoảng 60.000–70.000 PING/s,
+p50 dưới 1 ms và p99 khoảng 10–15 ms. Mỗi lệnh phải lấy một mutex chung nên
+các lệnh vẫn chạy lần lượt; phần chạy song song thật sự là đọc socket, tách
+dòng và băm mật khẩu. Giá trị max 30–45 ms xuất hiện đơn lẻ khi 100 luồng
+tranh nhau 2 lõi CPU.
 
-Điểm nghẽn rõ nhất là đăng ký và đăng nhập. Mỗi REGISTER hoặc LOGIN chạy
-PBKDF2-HMAC-SHA256 600.000 vòng, khoảng 150 ms, ngay trong vòng lặp sự
-kiện. 100 người đăng nhập cùng lúc làm server bận khoảng 15 giây cho mỗi
-đợt, nên tiêu chí "p95 < 100 ms" của L1 chỉ đạt với JOIN (p95 4,2 ms),
-không đạt với REGISTER/LOGIN. Trong thời gian này các client khác cũng
-phải chờ. Nhóm giữ số vòng lặp vì an toàn mật khẩu và vì đăng nhập chỉ xảy
-ra một lần mỗi phiên, thường trước khi ván bắt đầu. Hướng cải thiện nếu
-cần: chuyển việc băm mật khẩu sang luồng phụ hoặc giảm số vòng lặp qua cấu
-hình build.
+Đăng ký và đăng nhập vẫn là thao tác chậm nhất: mỗi lần chạy
+PBKDF2-HMAC-SHA256 600.000 vòng, khoảng 130 ms. Khi 100 người đăng nhập
+cùng lúc, người cuối phải chờ khoảng 13 giây trên máy 2 lõi, nên tiêu chí
+"p95 < 100 ms" của L1 chỉ đạt với JOIN. Khác với bản một luồng, thời gian
+chờ này chỉ ảnh hưởng người đang đăng nhập, không làm chậm người đang chơi.
+Nhóm giữ số vòng lặp vì an toàn mật khẩu.
 
-Kịch bản L2 cho thấy kết nối thứ 101 trở đi bị đóng ngay ở tầng kết nối,
-không làm gián đoạn 100 kết nối đang mở; phòng chờ cũng giới hạn 100
-người nên không client nào đi tới bước JOIN để nhận `503|ROOM_FULL`. L4 và
-L5 không làm tăng số fd hay bộ nhớ, server không crash và luôn trả mã lỗi
-đúng giao thức.
+Kịch bản L2 cho thấy kết nối thứ 101 trở đi bị đóng ngay ở luồng chính,
+không làm gián đoạn 100 kết nối đang mở. L4 và L5 không làm tăng số fd hay
+bộ nhớ: luồng của client đã thoát được thu hồi (`pthread_join`) trước khi
+chỗ trống được dùng lại. VmRSS khoảng 22 MB gồm bộ đệm ghi 128 KB cho mỗi
+chỗ và ngăn xếp 256 KB của các luồng.
 
 ## Kết luận
 
-Server đạt yêu cầu chịu tải của đề: phục vụ ổn định 100 client đồng thời,
-từ chối đúng phần vượt giới hạn, chơi trọn một ván 100 người với mọi client
-nhận cùng kết quả, không rò rỉ fd hay bộ nhớ qua 5.000 lần kết nối và chịu
-được dữ liệu xấu. Hai lỗi phát hiện trong quá trình đo đã được sửa và có
-số liệu trước/sau. Giới hạn còn lại là chi phí PBKDF2 khi nhiều người đăng
-nhập cùng lúc, đã được ghi nhận như một đánh đổi có chủ đích.
+Server đa luồng đạt yêu cầu chịu tải của đề: phục vụ ổn định 100 client
+đồng thời, từ chối đúng phần vượt giới hạn, chơi trọn một ván 100 người với
+mọi client nhận cùng kết quả, không rò rỉ fd hay bộ nhớ qua 5.000 lần kết
+nối, chịu được dữ liệu xấu và không có data race theo ThreadSanitizer. So với
+bản một luồng, người đang chơi không còn bị treo khi có người đăng nhập.
 
 ## Bộ kiểm thử bổ sung bằng Python
 
