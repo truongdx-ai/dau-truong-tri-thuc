@@ -232,5 +232,12 @@ int dispatcher_command(Dispatcher *server, size_t slot, char *line, int64_t now)
         game_start(&server->game, &server->lobby, server->config->questions,
                    server->config->question_count, now, game_emit, server);
     }
+    Session *session = &server->lobby.sessions[slot];
+    if (session->username[0] != '\0') {
+        /* CPU time spent verifying a password is not idle time. Keep the receipt
+         * timestamp above for answers, but start inactivity after processing. */
+        int64_t completed = server->config->now_ms != NULL ? server->config->now_ms() : now;
+        session->last_active = completed >= now ? completed : now;
+    }
     return result;
 }

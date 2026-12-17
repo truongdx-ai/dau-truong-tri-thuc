@@ -13,6 +13,7 @@ sudo apt install -y git build-essential gcovr valgrind clang-format libssl-dev p
 make all
 make test
 make coverage
+make load-test
 make valgrind
 make format-check
 ```
@@ -117,7 +118,11 @@ ELIMINATED với lý do TIMEOUT.
 Khi chạy trong terminal, client hiển thị đếm ngược trên stderr. Đồng hồ
 bắt đầu khi nhận QUESTION, server quyết định thời điểm hết hạn. Khi chuyển
 đầu ra sang file hoặc chạy test qua pipe, các dòng giao thức và kết quả vẫn
-được giữ, countdown chỉ xuất hiện nếu stderr là terminal.
+được giữ, countdown chỉ xuất hiện nếu stderr là terminal. Người chơi có thể
+nhập tắt `A`, `B`, `C`, `D` (không phân biệt hoa thường) hoặc `SKIP` trong
+lượt `TURN` để client tự ghép `qid`; vẫn hỗ trợ lệnh đầy đủ `ANSWER|qid|A`
+và `SKIP|qid`. Thêm cờ `-r` (`./build/client -r -h 127.0.0.1 -p 5500`) nếu
+chỉ muốn xem nguyên dòng giao thức gốc.
 
 Log ghi nhận START, ANSWER, SKIP và các sự kiện QUESTION, ROLE,
 TURN_RESULT, ELIMINATED, GAME_OVER. Tên người chơi và qid giúp đối chiếu
@@ -128,8 +133,7 @@ tính điểm dư cho 100 người và việc đăng nhập lại vào khe kết
 Phiên đăng nhập lại không nhận kết quả của phiên cũ. Kịch bản TCP kiểm
 tra điểm cuối cùng và bảng điểm của các client.
 
-Tag `v0.9.0` đánh dấu mốc chức năng Tuần 4 sau khi CI đạt. Phần kiểm
-thử chịu tải và báo cáo L1–L5 thuộc Tuần 5. Nhóm cần chạy demo với người
+Tag `v0.9.0` đánh dấu mốc chức năng Tuần 4 sau khi CI đạt. Nhóm cần chạy demo với người
 ngoài nhóm theo kế hoạch và review trước khi merge vào main.
 
 ## Kiểm thử chịu tải Tuần 5
@@ -169,7 +173,7 @@ Bộ unit test Tuần 5 bổ sung các nhánh lỗi của log, account, question
 client_net như stream không ghi được, đường dẫn cơ sở dữ liệu quá dài,
 thư mục không tạo được file tạm, lựa chọn câu hỏi quá dài và kết nối bị
 từ chối. Test quyền thư mục tự bỏ qua khi chạy bằng root vì root không bị
-giới hạn quyền. Coverage toàn dự án đạt 93,6% dòng, trên ngưỡng 90% mà
+giới hạn quyền. Coverage toàn dự án đạt 94,2% dòng, trên ngưỡng 90% mà
 CI yêu cầu.
 
 Load test phát hiện và đã sửa hai lỗi trong `src/server/net.c`: người vào
@@ -179,6 +183,22 @@ nay đẩy dữ liệu xuống socket khi bộ đệm sắp đầy và bật `TC
 
 Ngân hàng câu hỏi `data/questions.txt` có 60 câu về mạng máy tính, lập
 trình C, toán, khoa học, địa lý và văn hoá, đáp án đúng phân bố đều A–D.
+
+## Bộ kiểm thử chịu tải bằng Python
+
+Ngoài công cụ C ở trên, `tests/load/load_test.py` là bộ kiểm thử bổ sung bằng Python asyncio, sinh báo cáo tại `docs/load-test-report-python.md`:
+
+```bash
+make load-test
+```
+
+Kịch bản trong `tests/load/load_test.py` gồm 5 mức kiểm thử (L1–L5):
+
+- **L1**: Đo thông lượng (`req/s`) và độ trễ (`avg`, `p50`, `p95`, `p99`, `max`) với `10`, `50`, `100` client gửi `PING` đồng thời.
+- **L2**: Mở đồng thời `100` kết nối hợp lệ + `20` kết nối vượt ngưỡng, xác minh từ chối sạch và tái sử dụng khe kết nối.
+- **L3**: Kiểm thử đồng thời `REGISTER` + `LOGIN` dùng PBKDF2-HMAC-SHA256 thật (600.000 vòng).
+- **L4**: `100` người chơi đồng loạt `JOIN` kích hoạt phát sóng `PLAYERS` phân mảnh.
+- **L5**: `100` người chơi cùng `START`, nhận `QUESTION` + `SCOREBOARD` ban đầu (100 dòng mỗi client) và đồng loạt gửi `ANSWER` vòng loại, xác minh đúng `1 MAIN` và `99 SUB`.
 
 ## Chơi bằng giao diện web
 
@@ -227,15 +247,3 @@ Dự án build bằng GCC trên Linux, nên trên Windows cần mở thư mục 
    **run client** hai hoặc ba lần, mỗi client một tab terminal.
 6. `F5` với cấu hình **Debug server** hoặc **Debug client** để đặt
    breakpoint bằng gdb.
-
-## Hook kiểm tra khoảng cách commit
-
-Chạy một lần trong mỗi bản sao repo:
-
-```bash
-chmod +x .githooks/pre-commit
-git config core.hooksPath .githooks
-```
-
-Hook cập nhật thông tin từ `origin`, rồi kiểm tra mốc 30 phút dựa trên các
-commit có trong repo cục bộ và các nhánh đã fetch.

@@ -122,7 +122,7 @@ cho kết quả 0 lỗi bộ nhớ, không rò rỉ, server thoát mã 0 khi nh�
    `poll()`, bộ đệm ghi 16 KB của những người vào sớm bị đầy trước khi kịp
    gửi và server đóng kết nối của họ. Bản sửa trong `src/server/net.c` đẩy
    dữ liệu đang chờ xuống socket không chặn (`flush_pending`) khi bộ đệm
-   sắp đầy và tăng bộ đệm lên 64 KB. Client thật sự không đọc vẫn bị ngắt
+   sắp đầy và dùng bộ đệm 128 KB. Client thật sự không đọc vẫn bị ngắt
    để bảo vệ bộ nhớ server. Sau khi sửa: 100/100.
 2. **Một số client nhận câu hỏi trễ khoảng 40 ms.** L3 ban đầu cho độ lệch
    41,3 ms giữa các client, trong khi phần lớn nhận dưới 3 ms. Nguyên nhân
@@ -162,3 +162,10 @@ nhận cùng kết quả, không rò rỉ fd hay bộ nhớ qua 5.000 lần kế
 được dữ liệu xấu. Hai lỗi phát hiện trong quá trình đo đã được sửa và có
 số liệu trước/sau. Giới hạn còn lại là chi phí PBKDF2 khi nhiều người đăng
 nhập cùng lúc, đã được ghi nhận như một đánh đổi có chủ đích.
+
+## Bộ kiểm thử bổ sung bằng Python
+
+Ngoài công cụ C ở trên, nhóm có thêm `tests/load/load_test.py` (asyncio)
+đo PING với 10/50/100 client, bão kết nối 120 kết nối, REGISTER/LOGIN
+đồng thời, JOIN của 100 người và vòng loại với 100 người. Chạy bằng
+`make load-test`; kết quả ghi vào `docs/load-test-report-python.md`.

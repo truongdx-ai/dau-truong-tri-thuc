@@ -1,4 +1,5 @@
 #include "client.h"
+#include "linebuf.h"
 #include "unity.h"
 
 #include <stdio.h>
@@ -46,6 +47,9 @@ static void test_new_question_and_terminal_outcomes_reset_countdown(void) {
     TEST_ASSERT_EQUAL_UINT(9, state.qid);
     ui_receive(&state, "ELIMINATED|TIMEOUT", 200);
     TEST_ASSERT_EQUAL_INT(-1, ui_remaining(&state, 200));
+    ui_receive(&state, "ELIMINATED|WRONG_ANSWER", 201);
+    ui_receive(&state, "ROLE|MAIN", 202);
+    ui_receive(&state, "ROLE|SUB|an", 203);
     ui_receive(&state, "GAME_OVER|NO_WINNER", 300);
     ui_receive(&state, "GAME_OVER|CANCELLED", 301);
     ui_receive(&state, "GAME_OVER|WINNER|an|30", 302);
@@ -67,10 +71,61 @@ static void test_invalid_questions_do_not_start_timer_and_snapshot_renders(void)
     TEST_ASSERT_FALSE(state.timing);
 }
 
+static void test_answer_and_skip_shortcuts_and_validation(void) {
+    UiState state = {0};
+    FILE *feedback = tmpfile();
+    TEST_ASSERT_NOT_NULL(feedback);
+    char wire[LINEBUF_MAX + 1];
+
+    TEST_ASSERT_EQUAL_INT(0, ui_prepare(&state, "a", wire, sizeof(wire), feedback));
+    TEST_ASSERT_EQUAL_INT(0, ui_prepare(&state, "e", wire, sizeof(wire), feedback));
+    TEST_ASSERT_EQUAL_INT(0, ui_prepare(&state, "skip", wire, sizeof(wire), feedback));
+
+    ui_receive(&state, "QUESTION|5|QUALIFY|30|2+2?|1|2|3|4", 100);
+    TEST_ASSERT_TRUE(state.has_question);
+    TEST_ASSERT_FALSE(state.is_turn);
+    TEST_ASSERT_EQUAL_INT(0, ui_prepare(&state, "SKIP", wire, sizeof(wire), feedback));
+    TEST_ASSERT_EQUAL_INT(11, ui_prepare(&state, "  d\t", wire, sizeof(wire), feedback));
+    TEST_ASSERT_EQUAL_STRING("ANSWER|5|D\n", wire);
+    TEST_ASSERT_EQUAL_INT(0, ui_prepare(&state, "a", wire, sizeof(wire), feedback));
+
+    ui_receive(&state, "QUESTION|6|TURN|60|Capital?|Hue|HN|DN|CT", 200);
+    TEST_ASSERT_TRUE(state.is_turn);
+    TEST_ASSERT_EQUAL_INT(7, ui_prepare(&state, " skip ", wire, sizeof(wire), feedback));
+    TEST_ASSERT_EQUAL_STRING("SKIP|6\n", wire);
+    TEST_ASSERT_EQUAL_INT(0, ui_prepare(&state, "skip", wire, sizeof(wire), feedback));
+
+    ui_receive(&state, "403|NOT_MAIN", 210);
+    TEST_ASSERT_FALSE(state.answer_sent);
+    TEST_ASSERT_EQUAL_INT(11, ui_prepare(&state, "b", wire, sizeof(wire), feedback));
+    TEST_ASSERT_EQUAL_STRING("ANSWER|6|B\n", wire);
+
+    ui_receive(&state, "403|NO_SKIP_LEFT", 220);
+    TEST_ASSERT_FALSE(state.answer_sent);
+    TEST_ASSERT_EQUAL_INT(-1, ui_prepare(&state, "a", wire, 4, feedback));
+    TEST_ASSERT_FALSE(state.answer_sent);
+
+    TEST_ASSERT_EQUAL_INT(11, ui_prepare(&state, "ANSWER|6|C", wire, sizeof(wire), feedback));
+    TEST_ASSERT_TRUE(state.answer_sent);
+    TEST_ASSERT_EQUAL_INT(6, ui_prepare(&state, "LEAVE", wire, sizeof(wire), feedback));
+    TEST_ASSERT_FALSE(state.has_question);
+
+    state.raw = 1;
+    ui_receive(&state, "QUESTION|7|TURN|30|Q|1|2|3|4", 300);
+    TEST_ASSERT_EQUAL_INT(7, ui_prepare(&state, "SKIP|7", wire, sizeof(wire), feedback));
+    TEST_ASSERT_TRUE(state.answer_sent);
+    TEST_ASSERT_EQUAL_INT(7, ui_prepare(&state, "LOGOUT", wire, sizeof(wire), feedback));
+    TEST_ASSERT_FALSE(state.has_question);
+    TEST_ASSERT_EQUAL_INT(-1, ui_prepare(&state, "PING", wire, 5, feedback));
+
+    fclose(feedback);
+}
+
 int main(void) {
     UNITY_BEGIN();
     RUN_TEST(test_countdown_uses_deadline_and_stops_on_result);
     RUN_TEST(test_new_question_and_terminal_outcomes_reset_countdown);
     RUN_TEST(test_invalid_questions_do_not_start_timer_and_snapshot_renders);
+    RUN_TEST(test_answer_and_skip_shortcuts_and_validation);
     return UNITY_END();
 }

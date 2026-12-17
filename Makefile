@@ -13,7 +13,7 @@ TEST_SUPPORT := $(filter-out %/main.c,$(sort $(SERVER_SOURCES) $(CLIENT_SOURCES)
 FORMAT_SOURCES := $(shell find include src tests -type f \( -name '*.c' -o -name '*.h' \))
 COVERAGE_MIN ?= 90
 
-.PHONY: all test loadtest loadtest-suite web coverage valgrind format format-check clean
+.PHONY: all test loadtest loadtest-suite load-test web coverage valgrind format format-check clean
 
 all: $(BUILD_DIR)/server $(BUILD_DIR)/client
 
@@ -55,6 +55,9 @@ test: all $(TEST_BINS) $(BUILD_DIR)/loadtest
 	python3 tests/integration/test_week3.py $(BUILD_DIR)
 	python3 tests/integration/test_web_gateway.py $(BUILD_DIR)
 	sh tests/load/run_suite.sh --quick $(BUILD_DIR)
+
+load-test: all
+	python3 tests/load/load_test.py $(BUILD_DIR) --report-md docs/load-test-report-python.md --report-json $(BUILD_DIR)/load-test-report.json
 
 coverage:
 	@if test -d build/coverage; then find build/coverage -type f -name '*.gcda' -delete; fi

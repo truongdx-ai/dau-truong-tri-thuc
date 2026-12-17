@@ -11,7 +11,7 @@ void setUp(void) {}
 void tearDown(void) {}
 
 static void test_rejects_unresolvable_service(void) {
-    TEST_ASSERT_EQUAL_INT(-1, client_run("127.0.0.1", "not-a-port"));
+    TEST_ASSERT_EQUAL_INT(-1, client_run("127.0.0.1", "not-a-port", 0));
 }
 
 static void test_reports_connection_refusal(void) {
@@ -27,7 +27,7 @@ static void test_reports_connection_refusal(void) {
     char port[16];
     snprintf(port, sizeof(port), "%u", (unsigned)ntohs(address.sin_port));
     close(listener);
-    TEST_ASSERT_EQUAL_INT(-1, client_run("127.0.0.1", port));
+    TEST_ASSERT_EQUAL_INT(-1, client_run("127.0.0.1", port, 0));
 }
 
 int main(void) {
